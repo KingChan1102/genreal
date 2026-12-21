@@ -60,4 +60,3 @@ Check that exactly one intended row was returned. Sign in again. Admins cannot p
 - [Security](docs/SECURITY.md)
 - [Hosted PostgreSQL and Kubernetes planning](docs/DEPLOYMENT.md)
 - [Implementation status](docs/IMPLEMENTATION_PLAN.md)
-
