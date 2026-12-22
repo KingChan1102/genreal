@@ -1,9 +1,18 @@
 package com.bank.genreal;
 
+import com.bank.genreal.entity.BankTransaction;
+import com.bank.genreal.entity.LedgerEntry;
+import com.bank.genreal.service.AuditService;
+import jakarta.persistence.EntityManager;
+import org.springframework.dao.TransientDataAccessResourceException;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
+
 import java.net.*;
 import java.net.http.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -11,6 +20,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.doAnswer;
 
 /** Exercises the HTTP API and its PostgreSQL transaction guarantees. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -18,6 +29,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class GenrealApplicationTests {
     @LocalServerPort int port;
     @Autowired JdbcClient db;
+    @Autowired EntityManager entityManager;
+    @MockitoSpyBean AuditService audit;
     @Autowired ObjectMapper json;
     @Autowired org.springframework.core.env.Environment env;
     private final HttpClient client = HttpClient.newHttpClient();
@@ -177,9 +190,9 @@ class GenrealApplicationTests {
                 rows.get(1).get("signedAmount").asString()));
     }
 
-    /** Forces a failed credit and checks that debit, ledger, and key all roll back. */
+    /** Fails after flushing the complete posting to prove that the service owns the commit. */
     @Test
-    void failureDuringCreditRollsBackDebitAndKey() throws Exception {
+    void failureAfterFlushRollsBackPostingAndAllowsRetry() throws Exception {
         String token = register().get("accessToken").asString();
         String id = open(token).get("id").asString();
         var second = open(token);
@@ -187,13 +200,44 @@ class GenrealApplicationTests {
         send(path+"/deposits",token,funds("60"),"start").expect(201);
         var transfer = Map.of("sourceAccountId",id,"destinationAccountNumber",second.get("accountNumber"),
                 "amount","40","currency","INR");
-        send("/transfers",token,transfer,"fail-credit").expect(503);
-        assertEquals("60.00",send(path,token,null,null).expect(200).get("balance").asString());
-        assertEquals("0.00",send("/accounts/"+second.get("id").asString(),token,null,null).expect(200)
-                .get("balance").asString());
-        assertEquals(0,db.sql("SELECT count(*) FROM transactions WHERE source_id=? AND request_key='fail-credit'")
-                .param(UUID.fromString(id)).query(Integer.class).single());
-        send("/transfers",token,transfer,"success").expect(201);
+        UUID actor = UUID.fromString(send("/customers/me", token, null, null).expect(200).get("id").asString());
+        UUID source = UUID.fromString(id);
+        UUID destination = UUID.fromString(second.get("id").asString());
+        AtomicReference<UUID> attemptedId = new AtomicReference<>();
+
+        // Configure the spy behind the proxy. Real HTTP requests still pass through MANDATORY.
+        AuditService auditSpy = AopTestUtils.getUltimateTargetObject(audit);
+        // Flush sends the pending writes to PostgreSQL. The outer transaction can still roll them back.
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            entityManager.flush();
+            UUID transactionId = invocation.getArgument(2);
+            attemptedId.set(transactionId);
+            throw new TransientDataAccessResourceException("Simulated failure before commit");
+        }).doCallRealMethod().when(auditSpy).record(eq(actor), eq("TRANSFER"), any(UUID.class));
+
+        send("/transfers", token, transfer, "retry-me").expect(503);
+        UUID failed = attemptedId.get();
+        assertNotNull(failed);
+        assertNull(entityManager.find(BankTransaction.class, failed));
+        assertNull(entityManager.find(LedgerEntry.class, new LedgerEntry.Id(failed, source)));
+        assertNull(entityManager.find(LedgerEntry.class, new LedgerEntry.Id(failed, destination)));
+        assertEquals(0, db.sql("SELECT count(*) FROM audit_events WHERE resource_id = ?")
+                .param(failed).query(Integer.class).single());
+        assertEquals("60.00", send(path, token, null, null).expect(200).get("balance").asString());
+        assertEquals("0.00", send("/accounts/" + destination, token, null, null).expect(200).get("balance").asString());
+
+        var receipt = send("/transfers", token, transfer, "retry-me").expect(201);
+        assertEquals("20.00", receipt.get("accountBalanceAfter").asString());
+        assertEquals(receipt, send("/transfers", token, transfer, "retry-me").expect(201));
+        var entries = send("/transactions/" + receipt.get("transactionId").asString(), token, null, null)
+                .expect(200);
+        assertEquals(2, entries.size());
+        assertEquals("-40.00", entries.get(0).get("signedAmount").asString());
+        assertEquals("20.00", entries.get(0).get("balanceAfter").asString());
+        assertEquals("40.00", entries.get(1).get("signedAmount").asString());
+        assertEquals("40.00", entries.get(1).get("balanceAfter").asString());
+        assertEquals("40.00", send("/accounts/" + destination, token, null, null).expect(200).get("balance").asString());
     }
 
     /** Checks administrative freeze, suspension, closed-account, and role rules. */

@@ -20,19 +20,13 @@ public interface AccountRepository extends Repository<Account, UUID> {
     /** Finds an account only when it belongs to the requested customer. */
     Optional<Account> findByIdAndOwnerId(UUID id, UUID ownerId);
 
-    /** Resolves a public account number to its internal identifier. */
-    @Query("select a.id from Account a where a.accountNumber = :number")
-    Optional<UUID> findIdByNumber(String number);
-
     /** Loads an account with a write lock for a state change. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select a from Account a where a.id = :id")
-    Optional<Account> lockById(UUID id);
+    Optional<Account> findLockedById(UUID id);
 
-    /** Locks both posting accounts in UUID order to reduce deadlocks. */
+    /** Locks the customer's account and its counterparty in a consistent order. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select a from Account a where a.id in :ids order by a.id")
-    List<Account> lockInOrder(List<UUID> ids);
+    List<Account> findByIdOrAccountNumberOrderByIdAsc(UUID id, String accountNumber);
 
     /** Returns owned accounts before the cursor in descending creation order. */
     @Query("""

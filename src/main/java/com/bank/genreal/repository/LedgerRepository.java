@@ -11,8 +11,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Reads immutable ledger entries for receipts and statements. */
+/** Appends ledger entries and reads them for receipts and statements. */
 public interface LedgerRepository extends Repository<LedgerEntry, LedgerEntry.Id> {
+    /** Saves the debit and credit in the current posting transaction. */
+    List<LedgerEntry> saveAll(Iterable<LedgerEntry> entries);
+
     /** Finds the immutable entry for one transaction and account. */
     Optional<LedgerEntry> findById(LedgerEntry.Id id);
 

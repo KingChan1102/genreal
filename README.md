@@ -6,6 +6,8 @@ The application uses Java 25, the Gradle wrapper, Spring MVC, Spring Security, S
 
 ## Start on this computer
 
+**Upgrading from V2** — Stop older API processes before startup. Flyway applies [V3](src/main/resources/db/migration/V3__java_posting.sql) to move balance and ledger writes into the Java transaction. Use the new build for all subsequent postings. See [the transfer walkthrough](docs/ARCHITECTURE.md) for a worked example.
+
 The local PostgreSQL database `banking` on port 5432 is configured. From the repository root in PowerShell, select the installed JDK for this terminal and start the API.
 
 ```powershell

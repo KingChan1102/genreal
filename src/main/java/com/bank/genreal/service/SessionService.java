@@ -54,7 +54,7 @@ public class SessionService {
     public Tokens rotate(String raw) {
         String hash = hashToken(raw);
         UUID owner = tokens.findOwner(hash).orElseThrow(SessionService::invalid);
-        Customer user = customers.lockById(owner).orElseThrow(SessionService::invalid);
+        Customer user = customers.findLockedById(owner).orElseThrow(SessionService::invalid);
         // Read the token state only after serializing with logout, suspension and other rotations.
         RefreshToken token = tokens.findByTokenHashAndCustomerId(hash, owner).orElseThrow(SessionService::invalid);
         Instant now = clock.instant();

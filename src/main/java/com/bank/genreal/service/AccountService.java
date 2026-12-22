@@ -56,7 +56,7 @@ public class AccountService {
     @Transactional
     public Details close(UUID id) {
         UUID owner = current.lockFor(CUSTOMER).getId();
-        Account account = accounts.lockById(id).orElseThrow(() -> new BankException(NOT_FOUND));
+        Account account = accounts.findLockedById(id).orElseThrow(() -> new BankException(NOT_FOUND));
         account.requireOwner(owner);
         account.close();
         audit.record(owner, "CLOSE_ACCOUNT", id);

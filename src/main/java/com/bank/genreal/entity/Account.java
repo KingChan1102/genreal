@@ -44,7 +44,7 @@ public class Account {
     @Column(insertable = false, updatable = false)
     private String currency = "INR";
 
-    @Column(precision = 19, scale = 2, insertable = false, updatable = false)
+    @Column(precision = 19, scale = 2, insertable = false)
     private BigDecimal balance = new BigDecimal("0.00");
 
     @Generated
@@ -79,10 +79,23 @@ public class Account {
         status = next;
     }
 
-    /** Checks that a proposed debit or credit stays within balance rules and numeric limits. */
-    public void checkMovement(BigDecimal delta) {
-        BigDecimal result = balance.add(delta);
-        require(type == Type.CLEARING || result.signum() >= 0, INSUFFICIENT_FUNDS);
-        require(result.precision() <= 19, BALANCE_LIMIT);
+    /** Deducts a positive amount from this locked account. Only clearing may go negative. */
+    public void debit(BigDecimal amount) {
+        require(amount.signum() > 0 && amount.scale() == 2, INVALID_AMOUNT);
+        changeBalance(balance.subtract(amount));
+    }
+
+    /** Adds a positive amount to this locked account. */
+    public void credit(BigDecimal amount) {
+        require(amount.signum() > 0 && amount.scale() == 2, INVALID_AMOUNT);
+        changeBalance(balance.add(amount));
+    }
+
+    /** Enforces the account status, overdraft rule and NUMERIC(19,2) limit. */
+    private void changeBalance(BigDecimal next) {
+        require(status == Status.ACTIVE, ACCOUNT_INACTIVE);
+        require(type == Type.CLEARING || next.signum() >= 0, INSUFFICIENT_FUNDS);
+        require(next.precision() <= 19, BALANCE_LIMIT);
+        balance = next;
     }
 }

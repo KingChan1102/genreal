@@ -39,7 +39,7 @@ public class CurrentCustomer {
     // All writes take the caller lock before account or session locks.
     /** Locks and checks the current customer before a write. */
     public Customer lockActive() {
-        Customer customer = customers.lockById(subject()).orElseThrow(() -> new BankException(INVALID_USER));
+        Customer customer = customers.findLockedById(subject()).orElseThrow(() -> new BankException(INVALID_USER));
         customer.requireActive();
         return customer;
     }

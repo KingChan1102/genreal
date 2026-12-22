@@ -8,7 +8,7 @@
 - [x] Multiple accounts, ownership, status changes, closure and administration
 - [x] Atomic deposits, withdrawals and transfers with duplicate protection
 - [x] Transaction statements, cursor pagination and administrative audit records
-- [x] [HTTP integration tests](../src/test/java/com/bank/genreal/GenrealApplicationTests.java) with concurrent withdrawals, opposite-direction transfers, refresh races and a failed credit
+- [x] [HTTP integration tests](../src/test/java/com/bank/genreal/GenrealApplicationTests.java) with concurrent withdrawals, opposite-direction transfers, refresh races and rollback after a JPA flush
 - [x] [PowerShell demo](../scripts/demo.ps1)
 
 ## Follow-up work

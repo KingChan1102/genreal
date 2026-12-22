@@ -33,7 +33,7 @@ public class AdminService {
     @Transactional
     public AccountStatus changeAccount(UUID id, AccountStatus update) {
         UUID admin = current.lockFor(ADMIN).getId();
-        var account = accounts.lockById(id).orElseThrow(() -> new BankException(ACCOUNT_UNAVAILABLE));
+        var account = accounts.findLockedById(id).orElseThrow(() -> new BankException(ACCOUNT_UNAVAILABLE));
         account.changeStatus(update.status());
         audit.record(admin, "ACCOUNT_" + update.status(), id);
         return update;
@@ -43,7 +43,7 @@ public class AdminService {
     @Transactional
     public CustomerStatus changeCustomer(UUID id, CustomerStatus update) {
         UUID admin = current.lockFor(ADMIN).getId();
-        var user = customers.lockById(id).orElseThrow(() -> new BankException(NOT_FOUND));
+        var user = customers.findLockedById(id).orElseThrow(() -> new BankException(NOT_FOUND));
         user.changeStatus(update.status());
         if (update.status() == Customer.Status.SUSPENDED) {
             tokens.revokeAll(id, clock.instant());

@@ -38,4 +38,24 @@ public class LedgerEntry {
     @Column(precision = 19, scale = 2)
     private BigDecimal balanceAfter;
     private Instant createdAt;
+
+    /** Captures the source balance immediately after the debit. */
+    public static LedgerEntry debit(BankTransaction transaction) {
+        return new LedgerEntry(transaction, transaction.getSource(), transaction.getAmount().negate());
+    }
+
+    /** Captures the destination balance immediately after the credit. */
+    public static LedgerEntry credit(BankTransaction transaction) {
+        return new LedgerEntry(transaction, transaction.getDestination(), transaction.getAmount());
+    }
+
+    /** Both entries share a transaction ID and timestamp but have distinct account IDs. */
+    private LedgerEntry(BankTransaction transaction, Account account, BigDecimal signedAmount) {
+        this.id = new Id(transaction.getId(), account.getId());
+        this.transaction = transaction;
+        this.account = account;
+        this.signedAmount = signedAmount;
+        this.balanceAfter = account.getBalance();
+        this.createdAt = transaction.getCreatedAt();
+    }
 }
